@@ -1,9 +1,27 @@
-# RuleForge
+<div align="center">
+  <img src="https://img.shields.io/badge/python-3.10%2B%20%C2%B7%20stdlib--only-3776AB?style=for-the-badge&amp;logo=python&amp;logoColor=white" alt="Python 3.10+, standard library only"/>
+  <img src="https://img.shields.io/badge/dialects-8-6A4C93?style=for-the-badge" alt="8 dialects"/>
+  <img src="https://img.shields.io/badge/formats-Sigma%20%C2%B7%20KQL%20%C2%B7%20SPL%20%C2%B7%20EQL%20%C2%B7%20AQL-0A9EDC?style=for-the-badge" alt="Supported formats"/>
+  <br/>
+  <img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="MIT License"/>
+  <img src="https://img.shields.io/badge/status-archived-lightgrey?style=for-the-badge" alt="Archived"/>
+</div>
 
-**A local detection-rule workbench for SIEM, EDR and cloud query languages.**
+<br/>
 
-Author a rule once, read it in eight dialects, test it against real log samples,
-and keep the history of how it changed.
+<div align="center">
+  <h1>⚒️ RuleForge</h1>
+  <p><strong>A local detection-rule workbench for SIEM, EDR, and cloud query languages.</strong><br/>
+  Author a rule once, read it in eight dialects, test it against real log samples, and keep the history of how it changed.</p>
+</div>
+
+<div align="center">
+  <img src="docs/dialects.png" alt="Eight supported dialects" width="900"/>
+  <br/>
+  <sub>One rule, eight dialects — conversions that cannot preserve meaning are refused by name.</sub>
+</div>
+
+> **Why it exists:** a rule that matches more than its author intended, while reporting success, is worse than a crash. RuleForge refuses to approximate the hard parts of a conversion.
 
 ---
 
