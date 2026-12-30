@@ -1,10 +1,19 @@
-**Replay logs. Verify rules.**
+<div align="center">
+  <h1>RuleForge</h1>
+  <p><strong>Replay logs. Verify rules.</strong><br/>
+  Test detection rules against recorded events, inspect missed detections, and replay the same evidence after a rule change. Processing runs locally.</p>
+  <p>
+    <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&amp;logo=python&amp;logoColor=white" alt="Python 3.10 or newer"/>
+    <img src="https://img.shields.io/badge/dialects-8-6A4C93?style=for-the-badge" alt="Eight supported dialects"/>
+    <img src="https://img.shields.io/badge/dependencies-standard%20library-0A9EDC?style=for-the-badge" alt="Standard library only"/>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="MIT License"/></a>
+  </p>
+</div>
 
-RuleForge tests an existing detection rule against recorded events. Check whether a
-failed sign-in triggers the rule, inspect why a known event was missed, or replay
-the same evidence after a rule change. Processing runs locally.
 
-![RuleForge Home with the Windows logon example](docs/home.png)
+<div align="center">
+  <img src="docs/home.png" alt="RuleForge Home with the Windows logon example" width="900"/>
+</div>
 
 [First validation](#first-validation) · [Log formats](#log-formats) · [Results](#reading-results) · [Saved runs](#saved-runs-and-reports) · [Troubleshooting](#troubleshooting)
 
@@ -145,7 +154,9 @@ one agreement and one disagreement**. Select **SIEM disagreements** to inspect
 the difference. RuleForge removes both answer fields before mapping and replay.
 The comparison is independent of detection scores and does not contact a SIEM.
 
-![Example validation with an intentional SIEM disagreement](docs/validation.png)
+<div align="center">
+  <img src="docs/validation.png" alt="Example validation with an intentional SIEM disagreement" width="900"/>
+</div>
 
 ## Saved runs and reports
 
