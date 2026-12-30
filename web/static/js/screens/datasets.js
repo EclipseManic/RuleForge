@@ -27,6 +27,7 @@ export function render(route, fresh) {
     title: 'Save a new dataset',
     sub: 'Paste events once; they are stored locally with a hash.',
     body: h('div', {},
+      btn('Import a log file →', { kind: 'primary', onClick: () => go('testbench') }),
       field({
         label: 'Name',
         control: input({

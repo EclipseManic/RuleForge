@@ -37,6 +37,7 @@ SCREENS = [
 #: (its panes, its two-level tab bar and the decorative landing-page radios),
 #: which no longer exists because every screen is a URL now.
 RETIRED_IDS = {
+    "home-blank", "home-example",  # Creation shortcuts retired for validation.
     # the ten-way stage dropdown, replaced by the Stage library's cards
     "add-stage", "add-stage-kind",
     # the three run-and-save paths, collapsed into Receipts
@@ -307,7 +308,7 @@ class Navigation(unittest.TestCase):
         self.assertIn('data-nav="studio"', shell)
 
     def test_studio_tabs_are_the_tools(self):
-        for label in ("Datasets", "Receipts", "Explain", "Draft from logs",
+        for label in ("Datasets", "Reports", "Explain", "Draft from logs",
                       "History", "Reference", "Health"):
             with self.subTest(tool=label):
                 self.assertIn(f"label: '{label}'", self.router)
@@ -378,6 +379,7 @@ class FirstRun(unittest.TestCase):
 
     def setUp(self):
         self.home = read(JS / "screens" / "home.js")
+        self.library = read(JS / "screens" / "library.js")
         self.main = read(JS / "main.js")
         self.router = read(JS / "core" / "router.js")
 
@@ -386,11 +388,11 @@ class FirstRun(unittest.TestCase):
         self.assertIn("if (!path.length || path[0] === 'home') return { name: 'home', view: 'home', query };",
                       self.router)
 
-    def test_a_fresh_session_opens_with_a_real_rule(self):
-        # An empty rule on the home page would advertise a blank query as the
-        # first thing anyone sees.
-        self.assertIn("if (!restored) seedExample();", self.main)
-        self.assertIn("loadRule({", self.main)
+    def test_validation_does_not_seed_a_rule(self):
+        self.assertNotIn("if (!restored) seedExample();", self.main)
+        self.assertIn('href="#/studio/testbench"', read(SHELL))
+        self.assertNotIn('data-nav="dashboard"', read(SHELL))
+        self.assertNotIn("Open dashboard", self.home)
 
     def test_the_shell_has_no_panes(self):
         # Panes are the shape of the old single page: one document with every
@@ -399,25 +401,23 @@ class FirstRun(unittest.TestCase):
         self.assertNotIn('class="pane', shell)
         self.assertNotIn("data-pane", shell)
 
-    def test_home_offers_a_worked_example_and_a_blank_rule(self):
-        self.assertIn("'home-example'", self.home)
-        self.assertIn("id: 'home-blank'", self.home)
-        self.assertIn("emptyRule()", all_js())
+    def test_validation_starts_validation(self):
+        self.assertIn("new-validation", self.home)
+        self.assertNotIn("emptyRule()", self.home)
 
     def test_home_names_the_dialects_from_the_api(self):
         # Named from /api/dialects, so the landing copy cannot claim a count
         # that has gone stale.
-        self.assertIn("id: 'home-dialects'", self.home)
+        self.assertIn("id:'home-dialects'", self.home)
         self.assertIn("state.cache.dialects", self.home)
 
-    def test_home_shows_the_rule_that_is_actually_loaded(self):
-        self.assertIn("'/api/render'", read(JS / "core" / "api.js"))
-        self.assertIn("api.render(target, state.doc.payload)", self.home)
+    def test_validation_opens_saved_reports(self):
+        self.assertIn("state.cache.runs", self.library)
+        self.assertIn("#/studio/testbench/", self.library)
 
-    def test_home_offers_the_four_workflows(self):
-        for screen in ("details", "test", "datasets", "explain"):
-            with self.subTest(door=screen):
-                self.assertIn(f"to: '{screen}'", self.home)
+    def test_validation_reuses_evidence(self):
+        self.assertIn("state.cache.datasets", self.library)
+        self.assertIn("Use dataset", self.library)
 
     def test_there_is_exactly_one_place_a_run_is_saved(self):
         receipts = read(JS / "screens" / "receipts.js")

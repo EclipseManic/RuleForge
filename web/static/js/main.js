@@ -12,7 +12,9 @@ import { mount } from './ui/dom.js';
 import * as api from './core/api.js';
 import { saveVersionNow } from './screens/versions.js';
 
+import * as library from './screens/library.js';
 import * as home from './screens/home.js';
+import * as testbench from './screens/testbench.js';
 import * as details from './screens/details.js';
 import * as source from './screens/source.js';
 import * as conditions from './screens/conditions.js';
@@ -28,8 +30,8 @@ import * as reference from './screens/reference.js';
 import * as health from './screens/health.js';
 
 const SCREENS = {
-  home, details, source, conditions, stages, preview, test,
-  datasets, receipts, versions, explain, draft, reference, health,
+  home, testbench, details, source, conditions, stages, preview, test,
+  datasets: library, receipts: library, versions, explain, draft, reference, health,
 };
 
 let lastHash = null;
@@ -39,6 +41,7 @@ function render() {
   const fresh = hash !== lastHash;
   lastHash = hash;
   const route = parse(hash);
+  document.body.dataset.screen = route.name;
   const screen = SCREENS[route.name] || SCREENS.home;
   state.ui.screen = route.name;
 
@@ -59,7 +62,7 @@ function render() {
 
   refreshShell(route);
   document.title = route.view === 'home'
-    ? 'RuleForge \u2014 a workbench for detection rules'
+    ? 'RuleForge \u2014 detection validation'
     : byName(route.name).label + ' \u00b7 RuleForge';
 }
 
@@ -128,7 +131,7 @@ function boot() {
   });
   if (!window.location.hash) window.location.hash = '#/';
   render();
-  if (!restored) seedExample();
+  if (!restored && parse(window.location.hash).view === "studio" && byName(state.ui.screen).step) seedExample();
 
   attempt(async () => {
     const data = await api.dialects();
@@ -151,7 +154,7 @@ function boot() {
     state.cache.datasets = datasets.datasets || [];
     state.cache.runs = runs.test_runs || [];
     state.cache.versions = versions.entries || [];
-    refreshShell();
+    rerender();
   }, { context: 'boot' });
 
   /* The operator list and the code list come from the engine, never from a

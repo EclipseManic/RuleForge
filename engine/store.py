@@ -35,7 +35,7 @@ import json
 import math
 import os
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -247,6 +247,7 @@ class Dataset:
     events_json: str
     content_hash: str
     warnings: tuple[str, ...]
+    reused: bool = False
 
     def events(self) -> list[dict[str, Any]]:
         try:
@@ -346,6 +347,19 @@ def _owner_only(path: Path, mode: int) -> None:
             os.chmod(path, mode)
     except OSError:
         pass
+
+
+# Preserve every original dataset ID for reports and old links. The library
+# shows the first exact snapshot, even in stores created before import reuse.
+_EVIDENCE_FIELDS = (
+    "content_hash", "name", "description", "format", "table_name", "source_type",
+    "labels_json", "event_count", "time_start", "time_end", "warnings_json",
+    "raw_text", "events_json",
+)
+_LIBRARY = "datasets AS d WHERE NOT EXISTS (SELECT 1 FROM datasets AS older WHERE older.id < d.id AND " + (
+    " AND ".join(f"older.{key} = d.{key}" for key in _EVIDENCE_FIELDS)
+) + ")"
+_VALIDATION = "note GLOB 'Detection Testbench: *'"
 
 
 class RuleStore:
@@ -683,28 +697,27 @@ class RuleStore:
         content_hash = hashlib.sha256(events_json.encode("utf-8")).hexdigest()
         timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
+        values = (
+            content_hash, name.strip(), description, format.strip().lower(),
+            table_name.strip() or "events", source_type.strip() or "imported",
+            json.dumps(sorted(set(labels)), separators=(",", ":")), len(events),
+            time_start, time_end, json.dumps(list(warnings), separators=(",", ":")),
+            raw_text, events_json,
+        )
         with self._connect() as conn:
+            # Serialize the check and insert across concurrent import requests.
+            conn.execute("BEGIN IMMEDIATE")
+            match = " AND ".join(f"{key} = ?" for key in _EVIDENCE_FIELDS)
+            existing = conn.execute(
+                f"SELECT * FROM datasets WHERE {match} ORDER BY id LIMIT 1", values
+            ).fetchone()
+            if existing is not None:
+                return replace(self._row_to_dataset(existing), reused=True)
+            fields = ", ".join(_EVIDENCE_FIELDS)
+            placeholders = ", ".join("?" for _ in values)
             cursor = conn.execute(
-                "INSERT INTO datasets (created_at, name, description, format, "
-                "table_name, source_type, labels_json, event_count, time_start, "
-                "time_end, raw_text, events_json, content_hash, warnings_json) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    timestamp,
-                    name.strip(),
-                    description,
-                    format.strip().lower(),
-                    table_name.strip() or "events",
-                    source_type.strip() or "imported",
-                    json.dumps(sorted(set(labels)), separators=(",", ":")),
-                    len(events),
-                    time_start,
-                    time_end,
-                    raw_text,
-                    events_json,
-                    content_hash,
-                    json.dumps(list(warnings), separators=(",", ":")),
-                ),
+                f"INSERT INTO datasets (created_at, {fields}) VALUES (?, {placeholders})",
+                (timestamp, *values),
             )
             dataset_id = int(cursor.lastrowid or 0)
             row = conn.execute(
@@ -732,6 +745,7 @@ class RuleStore:
         offset: int = 0,
         query: str = "",
         format: str = "",
+        summaries_only: bool = False,
     ) -> list[Dataset]:
         if limit < 1 or limit > 500:
             raise Refusal(
@@ -755,11 +769,15 @@ class RuleStore:
         if format:
             clauses.append("format = ?")
             params.append(format)
-        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        where = f" AND {' AND '.join(clauses)}" if clauses else ""
         params.extend([limit, offset])
+        # History lists never need the large event or report payloads.
+        columns = """id, created_at, name, description, format, table_name, source_type,
+            labels_json, event_count, time_start, time_end, content_hash, warnings_json,
+            '' AS raw_text, '' AS events_json""" if summaries_only else "*"
         with self._connect() as conn:
             rows = conn.execute(
-                f"SELECT * FROM datasets{where} ORDER BY created_at DESC, id DESC "
+                f"SELECT {columns} FROM {_LIBRARY}{where} ORDER BY created_at DESC, id DESC "
                 "LIMIT ? OFFSET ?",
                 params,
             ).fetchall()
@@ -767,7 +785,7 @@ class RuleStore:
 
     def dataset_count(self) -> int:
         with self._connect() as conn:
-            row = conn.execute("SELECT COUNT(*) AS n FROM datasets").fetchone()
+            row = conn.execute(f"SELECT COUNT(*) AS n FROM {_LIBRARY}").fetchone()
         return int(row["n"])
 
     # -- test runs ---------------------------------------------------------
@@ -875,6 +893,7 @@ class RuleStore:
         offset: int = 0,
         rule_hash: str = "",
         dataset_id: int | None = None,
+        summaries_only: bool = False,
     ) -> list[TestRun]:
         if limit < 1 or limit > 500:
             raise Refusal(
@@ -896,13 +915,32 @@ class RuleStore:
             params.append(dataset_id)
         where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         params.extend([limit, offset])
+        # History lists never need the large event or report payloads.
+        columns = """id, created_at, rule_id, title, rule_entry_id, rule_hash, dataset_id,
+            dataset_hash, expected_verdict, actual_verdict, matches_expected, purpose,
+            note, evaluator_version, '' AS rule_json, '' AS result_json""" if summaries_only else "*"
         with self._connect() as conn:
             rows = conn.execute(
-                f"SELECT * FROM test_runs{where} ORDER BY created_at DESC, id DESC "
+                f"SELECT {columns} FROM test_runs{where} ORDER BY created_at DESC, id DESC "
                 "LIMIT ? OFFSET ?",
                 params,
             ).fetchall()
         return [self._row_to_test_run(row) for row in rows]
+
+    def validation_history(self) -> dict[str, int]:
+        with self._connect() as conn:
+            row = conn.execute(
+                f"SELECT COUNT(*) AS total, COALESCE(MAX(id), 0) AS through_id "
+                f"FROM test_runs WHERE {_VALIDATION}"
+            ).fetchone()
+        return dict(row)
+
+    def clear_validation_history(self, through_id: int) -> int:
+        # A report saved after the confirmation opened must survive.
+        with self._connect() as conn:
+            return conn.execute(
+                f"DELETE FROM test_runs WHERE {_VALIDATION} AND id <= ?", (through_id,)
+            ).rowcount
 
     def test_run_count(self) -> int:
         with self._connect() as conn:

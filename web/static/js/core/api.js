@@ -84,6 +84,11 @@ const get = (path) => request('GET', path, undefined);
 const post = (path, body) => request('POST', path, body);
 const del = (path) => request('DELETE', path, undefined);
 
+export const importPreview = (body) => post('/api/import/preview', body);
+export const importSave = (body) => post('/api/import/save', body);
+export const runTestbench = (body) => post('/api/testbench/run', body);
+export const compareTestbench = (before, after) => post('/api/testbench/compare', { before, after });
+
 /* -- reads ---------------------------------------------------------------- */
 
 export const health = () => get('/api/health');
@@ -103,14 +108,18 @@ export const entry = (id) => get('/api/history/' + encodeURIComponent(id));
 export const lineage = (id) => get('/api/history/' + encodeURIComponent(id) + '/lineage');
 export const forgetEntry = (id) => del('/api/history/' + encodeURIComponent(id));
 
-export function datasets(q) {
+export function datasets(q, offset = 0) {
   const query = new URLSearchParams();
+  if (offset) query.set('offset', offset);
   if (q) query.set('q', q);
   return get('/api/datasets?' + query.toString());
 }
 
 export const dataset = (id) => get('/api/datasets/' + encodeURIComponent(id));
-export const testRuns = () => get('/api/test-runs');
+export const validationHistory = () => get('/api/testbench/history');
+export const clearValidationHistory = through_id =>
+  post('/api/testbench/history/clear', { confirm: true, through_id });
+export const testRuns = (offset = 0) => get('/api/test-runs' + (offset ? '?offset=' + offset : ''));
 export const testRun = (id) => get('/api/test-runs/' + encodeURIComponent(id));
 
 /* -- rule work ------------------------------------------------------------ */

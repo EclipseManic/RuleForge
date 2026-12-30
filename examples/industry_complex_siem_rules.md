@@ -20,8 +20,12 @@ expected result for every pair is:
 
 The field names are intentionally realistic but environment-specific. In a
 real SIEM, map them to the fields used by your data model before deployment.
-Paste each rule into **Import & Explain**, choose the matching dialect, and
-then use **Render**, **Validate**, and **Save version**.
+Open **Validate → Testbench**. Paste only the JSONL inside one fixture block,
+preview the records and save the evidence. Paste the corresponding rule, choose
+its dialect and select **Whole dataset / sequence / threshold**. For a positive
+fixture select **Should match**. For a negative fixture select **Should not match**.
+Run the two fixtures separately. Leave source confirmation off for joins and
+multiple sources. See the [validation guide](../README.md) for scope and caveats.
 
 ## 1. Microsoft Sentinel / KQL — credential access followed by lateral movement
 

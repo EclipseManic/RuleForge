@@ -47,22 +47,13 @@ export function refreshSubnav() {
   if (!inStudio) { host.textContent = ''; return; }
 
   host.textContent = '';
-  const tab = (entry, active) => h('button', {
-    class: 'tab' + (active ? ' is-active' : ''),
-    type: 'button',
-    'aria-current': active ? 'page' : null,
-    title: entry.label,
-    on: { click: () => go(entry.name) },
-  }, entry.label);
-
-  host.appendChild(tab({ name: 'details', label: 'Author' }, isStep(route.name)));
-
   const counts = {
     datasets: state.cache.datasets.length,
-    receipts: state.cache.runs.length,
+    receipts: state.cache.runs.filter(r => r.note?.startsWith("Detection Testbench:")).length,
     versions: state.cache.versions.length,
   };
   for (const tool of TOOLS) {
+    if (!['testbench', 'datasets', 'receipts'].includes(tool.name)) continue;
     host.appendChild(h('button', {
       class: 'tab' + (route.name === tool.name ? ' is-active' : ''),
       type: 'button',
@@ -241,6 +232,10 @@ export function refreshStatusBar() {
     h('span', { class: 'dot' + healthState }),
     h('b', { text: health === null ? 'checking' : (health ? 'server ok' : 'server down') })));
 
+  if (!isStep(route.name)) {
+    host.appendChild(h('span', { class: 'status-item', text: 'Local validation · ' + state.cache.datasets.length + ' datasets loaded' }));
+    return;
+  }
   host.appendChild(h('span', { class: 'status-item' },
     h('b', { text: 'target' }), dialect ? dialect.label : state.ui.target));
 
@@ -284,6 +279,7 @@ export function refreshShell(nextRoute) {
   else route = parse(window.location.hash);
   const app = document.querySelector('.app');
   if (app) app.dataset.view = route.view;
+  document.body.classList.toggle("rf-validation", !isStep(route.name));
   refreshMainNav();
   refreshHealthLink();
   refreshSubnav();
@@ -361,7 +357,7 @@ export function bindShell(options) {
       openInspector();
       return;
     }
-    if (mod && event.key.toLowerCase() === 's') {
+    if (isStep(route.name) && mod && event.key.toLowerCase() === 's') {
       event.preventDefault();
       opts.onSaveVersion();
       return;

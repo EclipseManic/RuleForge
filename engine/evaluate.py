@@ -292,6 +292,7 @@ class Budget:
 
     limit: int = 4_000_000
     spent: int = 0
+    comparison_observer: Any = None
 
     def spend(self, amount: int = 1) -> None:
         self.spent += amount
@@ -1184,7 +1185,10 @@ def eval_expr(
         return _eval_boolop(expr, scope, context)
 
     if isinstance(expr, Comparison):
-        return _eval_comparison(expr, scope, context)
+        answer = _eval_comparison(expr, scope, context)
+        if context.budget.comparison_observer is not None:
+            context.budget.comparison_observer(expr, answer)
+        return answer
 
     if isinstance(expr, Span):
         return _eval_span(expr, scope, context)

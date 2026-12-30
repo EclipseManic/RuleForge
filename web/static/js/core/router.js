@@ -19,8 +19,9 @@ export const STEPS = [
    whose module is still called `versions` because that is what the store
    calls it. */
 export const TOOLS = [
+  { name: 'testbench', label: 'Testbench', path: 'testbench' },
   { name: 'datasets', label: 'Datasets', path: 'datasets' },
-  { name: 'receipts', label: 'Receipts', path: 'receipts' },
+  { name: 'receipts', label: 'Reports', path: 'receipts' },
   { name: 'explain', label: 'Explain', path: 'explain' },
   { name: 'draft', label: 'Draft from logs', path: 'draft' },
   { name: 'versions', label: 'History', path: 'history' },
@@ -82,7 +83,8 @@ export function parse(hash) {
 
   if (path[0] === 'studio') {
     const rest = path.slice(1);
-    if (!rest.length) return { name: 'details', view: 'studio', query };
+    if (rest[0] === 'dashboard') return { name: 'receipts', view: 'studio', query };
+    if (!rest.length) return { name: 'testbench', view: 'studio', query };
     if (rest[0] === 'author') {
       const step = STEP_NAMES.has(rest[1]) ? rest[1] : 'details';
       return { name: step, view: 'studio', query };

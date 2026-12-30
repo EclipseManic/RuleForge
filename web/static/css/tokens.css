@@ -27,6 +27,8 @@
   --text-muted: #8d99ab;
   --text-inverse: #08101f;
 
+  --home-grid-line: rgba(122, 166, 255, 0.045);
+  --home-action-shadow: 0 14px 34px rgba(88, 141, 255, 0.24);
   --accent: #588dff;
   --accent-strong: #7aa6ff;
   --accent-soft: rgba(88, 141, 255, 0.16);
@@ -78,4 +80,9 @@
   --statusbar-height: 28px;
   --content-max: 1400px;
   --fast: 120ms ease;
+  --print-ink: #142235;
+  --print-paper: #fff;
+  --print-line: #a0afc1;
+  --print-fail: #ab2736;
+  --print-pass: #126044;
 }

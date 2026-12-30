@@ -274,6 +274,12 @@ class Refusal(Exception):
     def __post_init__(self) -> None:
         Exception.__init__(self, self.message)
 
+    def __reduce__(self):
+        # Exception.args contains only the display message. Worker processes
+        # also need the code and structured diagnostics to rebuild a refusal.
+        return type(self), (self.code, self.message, self.where, self.node,
+                            self.field, self.operator, self.condition, self.alternatives)
+
     def __str__(self) -> str:
         return self.message
 

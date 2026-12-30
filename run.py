@@ -58,20 +58,22 @@ DEFAULT_PORT = 8765
 PORT_ATTEMPTS = 20
 
 HELP = """\
-RuleForge -- a detection rule workbench for SIEM, EDR and cloud query languages.
+RuleForge -- local detection rule validation and replay.
 
     python run.py                  start the browser workbench (default)
     python run.py serve --port N   start it on a specific port
     python run.py verify           run the test suite, then the corpus sweep
     python run.py corpus [args]    sweep every dialect's corpus rules
 
-Every other command is the engine CLI, unchanged:
+Local rule inspection and replay:
 
     python run.py dialects
     python run.py check     sigma    rule.yml
     python run.py explain   sigma    rule.yml
-    python run.py convert   sigma sentinel rule.yml
     python run.py test      sigma    rule.yml events.jsonl
+
+Additional engine utilities:
+    python run.py convert   sigma sentinel rule.yml
     python run.py propose   samples.jsonl --target sigma
 
 Exit codes: 0 the work succeeded, 1 a rule was refused or a conversion lost
@@ -157,14 +159,14 @@ def _serve(argv: list[str]) -> int:
     # nobody where the workbench went.
     lines = [
         "",
-        "  RuleForge -- Detection Rule Workbench",
+        "  RuleForge -- Detection Rule Validation",
         f"  {url}",
     ]
     if bound != args.port:
         lines.append(f"  (port {args.port} was busy, so this is on {bound})")
     lines += [
         "",
-        "  Eight dialects, one rule model, standard library only.",
+        "  Open Validate to replay an existing rule against recorded logs.",
         "  Ctrl+C to stop.",
         "",
     ]

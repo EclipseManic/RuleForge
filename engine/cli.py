@@ -4,10 +4,7 @@ A module entry point rather than a console script, because there is no install
 step: the package runs from a checkout, which is the point of having no
 dependencies.
 
-Subcommands exist because the backend was only reachable through the browser.
-A detection engineer cannot put a browser in CI, and "convert this directory
-of Sigma rules and tell me which ones will not translate" is the question this
-tool is for. Every subcommand writes refusals to stderr and uses the exit code
+Every subcommand writes refusals to stderr and uses the exit code
 so a shell can act on the answer:
 
     0  the work succeeded
@@ -29,11 +26,6 @@ from .sandbox import evaluate_with_timeout
 from .validate import validate
 from .outline import outline
 from .values import Refusal
-
-# NOTE: `web.api.serve` is imported INSIDE `_cmd_serve`, not here.
-# `engine/` must not import `web/` -- that is the layering rule this
-# project states, and a module-level import broke it for every CLI
-# invocation, including the ones that never start a server.
 
 
 def _read(path: str) -> str:
@@ -218,10 +210,10 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python run.py",
-        description="A local detection-rule workbench: author, tune and debug "
-                    "SIEM rules across dialects.",
+        description="Validate detection rules and replay recorded events locally.",
     )
     subs = parser.add_subparsers(dest="command")
+
 
     # `serve` is also the default, so `python run.py` still opens the
     # workbench and no existing invocation changes meaning.

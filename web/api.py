@@ -40,6 +40,8 @@ from typing import Any, Callable, Final
 from urllib.parse import parse_qs, unquote, urlparse, urlsplit
 
 from engine import dialects, synthesize
+from engine.log_import import import_logs
+from engine.testbench import validate_isolated, compare_runs, engine_version
 from engine.sandbox import evaluate_with_timeout
 from engine.codec import rule_from_dict, rule_to_dict
 from engine.evaluate import Budget, Caveat, EvaluationResult, Trace
@@ -429,6 +431,66 @@ class Api:
 
     # -- evidence: datasets and replay runs -------------------------------
 
+    def import_preview(self, body):
+        imported = import_logs(body)
+        return {key: value for key, value in imported.items() if key not in ("events", "raw_text")}
+
+    def import_save(self, body):
+        imported = import_logs(body)
+        if imported["rejected_count"]:
+            raise Refusal("IMPORT_REJECTED_RECORDS", "Fix the rejected records before saving. No partial dataset has been saved.", "import")
+        name = body.get("name") or imported["filename"]
+        if not isinstance(name, str):
+            raise Refusal("IMPORT_NAME", "Dataset name must be text.", "import")
+        dataset = self.store.save_dataset(
+            name=name, raw_text=imported["raw_text"], format=imported["format"],
+            events=imported["events"], source_type="file:" + imported["source_hash"],
+            description="Imported from " + imported["filename"], warnings=tuple(imported["warnings"]))
+        return {**dataset.as_dict(), "reused": dataset.reused}
+
+    def clear_validation_history(self, body):
+        through = body.get("through_id")
+        if body.get("confirm") is not True or type(through) is not int or not 0 < through < 2**63:
+            raise Refusal("TESTBENCH_CONFIRM", "Confirm which validation reports to clear.", "testbench")
+        return {"deleted": self.store.clear_validation_history(through)}
+
+    def testbench_run(self, body):
+        raw_id = body.get("dataset_id")
+        if type(raw_id) is not int:
+            raise Refusal("TESTBENCH_DATASET", "Choose a saved dataset.", "testbench")
+        dataset = self.store.dataset(raw_id)
+        if "text" in body:
+            rule, notes = dialects.lower(self._text(body, "dialect"), self._text(body, "text"))
+            if any(note.severity == "problem" for note in notes):
+                raise Refusal("TESTBENCH_RULE", "Rule import reported a problem: " + "; ".join(note.message for note in notes if note.severity == "problem"), "testbench")
+        else:
+            rule = self._rule(body)
+            notes = []
+        options = body.get("options", {})
+        if not isinstance(options, dict):
+            raise Refusal("TESTBENCH_OPTIONS", "Options must be an object.", "testbench")
+        report = validate_isolated(rule, dataset.events(), options)
+        if "text" in body:
+            report["source_rule"] = {"dialect": body["dialect"], "text": body["text"]}
+        report["parse_notes"] = [note.as_dict() for note in notes]
+        report["import_warnings"] = list(dataset.warnings)
+        counts = report["counts"]
+        verdict = "not_evaluated" if counts["not_evaluated"] else "matched" if counts["matched"] else "no_match"
+        result = {"verdict": verdict, "testbench": report, "rows": [], "trace": [], "caveats": report["caveats"]}
+        run = self.store.save_test_run(rule=rule, result=result, dataset_id=dataset.id,
+                                       purpose="regression", note="Detection Testbench: " + report["status"],
+                                       evaluator_version=report["evaluator_version"])
+        return run.as_dict(include_result=True)
+
+    def testbench_compare(self, body):
+        ids = [body.get("before"), body.get("after")]
+        if any(type(value) is not int for value in ids):
+            raise Refusal("TESTBENCH_COMPARE", "Choose two saved testbench runs.", "testbench")
+        runs = [self.store.test_run(value).as_dict(include_result=True) for value in ids]
+        if any("testbench" not in run["result"] for run in runs):
+            raise Refusal("TESTBENCH_COMPARE", "Both receipts must be Testbench runs.", "testbench")
+        return compare_runs(*[dict(run["result"], dataset_hash=run["dataset_hash"]) for run in runs])
+
     def datasets(self, params: dict[str, list[str]]) -> dict[str, Any]:
         def one(name: str, default: str = "") -> str:
             values = params.get(name) or []
@@ -442,6 +504,7 @@ class Api:
                 "REQUEST_FIELD_TYPE", "`limit` and `offset` must be numbers.", "api"
             ) from exc
         found = self.store.datasets(
+            summaries_only=True,
             limit=limit,
             offset=offset,
             query=one("q"),
@@ -525,6 +588,7 @@ class Api:
                 "api",
             ) from exc
         found = self.store.test_runs(
+            summaries_only=True,
             limit=limit,
             offset=offset,
             rule_hash=one("rule_hash"),
@@ -577,6 +641,7 @@ class Api:
             purpose=purpose,
             note=note,
             rule_entry_id=entry_id,
+            evaluator_version=engine_version(),
         )
         body = run.as_dict(include_result=True)
         body["dataset"] = dataset.as_dict()
@@ -1181,6 +1246,9 @@ class RuleForgeHandler(BaseHTTPRequestHandler):
                 if dataset_id is not None:
                     self._send(HTTPStatus.OK, self.api.dataset(dataset_id))
                     return
+                if route == "/api/testbench/history":
+                    self._send(HTTPStatus.OK, self.api.store.validation_history())
+                    return
                 if route == "/api/test-runs":
                     self._send(HTTPStatus.OK, self.api.test_runs(params))
                     return
@@ -1208,6 +1276,11 @@ class RuleForgeHandler(BaseHTTPRequestHandler):
                     "/api/history": self.api.history_save,
                     "/api/datasets": self.api.dataset_save,
                     "/api/test-runs": self.api.test_run_save,
+                    "/api/import/preview": self.api.import_preview,
+                    "/api/import/save": self.api.import_save,
+                    "/api/testbench/run": self.api.testbench_run,
+                    "/api/testbench/compare": self.api.testbench_compare,
+                    "/api/testbench/history/clear": self.api.clear_validation_history,
                 }
                 handler = handlers.get(route)
                 if handler is not None:

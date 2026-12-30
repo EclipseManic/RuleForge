@@ -1,0 +1,3 @@
+event_code,Computer,expected,siem_result
+4625,WS-01,matched,no_match
+4624,WS-01,no_match,no_match

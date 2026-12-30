@@ -53,6 +53,7 @@ from .ir import (
     Join,
     Limit,
     ListExpr,
+    Literal,
     Node,
     Not,
     Project,
@@ -288,19 +289,38 @@ def _is_monotone_in_input(rule: Rule) -> bool:
     """True when removing input rows can never CREATE a match.
 
     This decides whether an unapplied index-time filter blocks a confident
-    `no_match`. The intuition "fewer rows cannot match more" holds for
-    filters, thresholds and aggregates -- but NOT for an anti-join, which asks
-    for rows with no counterpart: take rows away from the right-hand side and
-    left rows become unmatched, so a rule that found nothing locally can fire
-    once the store has narrowed the input.
-
-    `kind=leftanti` lowers to `how="anti"`, so this is reachable from ordinary
-    KQL rather than hypothetical. Those rules keep the strict verdict.
+    `no_match`. Only proven shapes qualify: row filters, inner joins, and
+    increasing count thresholds. Count equality/upper bounds, anti-joins,
+    cancellation sequences, and selecting top rows before filtering can gain
+    matches when a source selector removes input. Keep those inconclusive.
     """
+    def increasing_test(expr, counts):
+        if isinstance(expr, BoolOp) and expr.op in ("and", "or"):
+            return all(increasing_test(part, counts) for part in expr.operands)
+        return (isinstance(expr, Comparison) and not expr.negate
+                and expr.op in (">", ">=") and isinstance(expr.left, FieldRef)
+                and expr.left.full in counts and isinstance(expr.right, Literal)
+                and isinstance(expr.right.value, (int, Decimal)))
+
     streams = [rule.pipeline] + [b.pipeline for b in rule.bindings]
     for stream in streams:
-        for node in stream:
-            if isinstance(node, Join) and node.how == "anti":
+        counts = None
+        for position, node in enumerate(stream):
+            terminal_shape = all(isinstance(later, (Project, Derive, Emit, Sort, Limit, Distinct))
+                                 for later in stream[position + 1:])
+            if isinstance(node, Join) and node.how != "inner":
+                return False
+            if not terminal_shape and (isinstance(node, (Limit, Distinct)) or (isinstance(node, Sort) and node.limit is not None)):
+                return False
+            if isinstance(node, Sequence) and node.until is not None:
+                return False
+            if isinstance(node, Aggregate):
+                if counts is not None or any(m.function not in ("count", "count_if", "dcount") for m in node.measures):
+                    return False
+                counts = {m.name for m in node.measures}
+            elif counts is not None and isinstance(node, Filter) and not increasing_test(node.condition, counts):
+                return False
+            elif counts is not None and not terminal_shape and isinstance(node, (Derive, Project, Join, Sequence, Correlation, Expand)):
                 return False
     return True
 

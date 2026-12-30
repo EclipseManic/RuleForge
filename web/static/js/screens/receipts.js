@@ -129,6 +129,14 @@ function listBody() {
 }
 
 function runCard(run) {
+  if (run.result && run.result.testbench) {
+    const report = run.result.testbench;
+    return card({ title: 'Testbench run #' + run.id,
+      sub: fmtTime(run.created_at), body: h('div', { class: 'stack' },
+        h('strong', { text: report.status + ' · ' + report.counts.passed + ' tests passed · ' + report.counts.failed + ' failed' }),
+        h('p', { class: 'dim', text: report.scope }),
+        h('a', { href: '#/studio/testbench/' + run.id, text: 'Open full evidence report →' })) });
+  }
   const result = run.result || {};
   const expected = run.expected_verdict;
   return card({
